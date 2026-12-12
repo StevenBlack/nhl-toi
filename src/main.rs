@@ -69,6 +69,19 @@ impl Column {
         }
     }
 
+    /// The player's cell text for this column.
+    fn value(self, p: &Player) -> &str {
+        match self {
+            Column::Number => &p.number,
+            Column::Name => &p.name,
+            Column::Toi => &p.toi,
+            Column::Ev => &p.ev,
+            Column::Pp => &p.pp,
+            Column::Sh => &p.sh,
+            Column::Spt => &p.spt,
+        }
+    }
+
     /// Text columns read best ascending on first press, time columns descending.
     fn default_desc(self) -> bool {
         !matches!(self, Column::Number | Column::Name)
@@ -172,6 +185,74 @@ impl App {
     }
 }
 
+/// Header plus Player and sorted-column text for one team, padded for monospace display.
+fn copy_text(r: &TeamReport, sort: SortState) -> String {
+    let extra = sort.column.filter(|c| !matches!(c, Column::Name));
+    let players = sort.sorted(&r.players);
+    let width = players
+        .iter()
+        .map(|p| p.name.chars().count())
+        .chain([Column::Name.label().len()])
+        .max()
+        .unwrap_or(0);
+    let Some(c) = extra else {
+        let names = players.iter().map(|p| p.name.as_str());
+        return std::iter::once(Column::Name.label())
+            .chain(names)
+            .collect::<Vec<_>>()
+            .join("\n");
+    };
+    let vwidth = players
+        .iter()
+        .map(|p| c.value(p).chars().count())
+        .chain([c.label().len()])
+        .max()
+        .unwrap_or(0);
+    std::iter::once((Column::Name.label(), c.label()))
+        .chain(players.iter().map(|p| (p.name.as_str(), c.value(p))))
+        .map(|(n, v)| format!("{n:<width$}  {v:>vwidth$}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Copies text to the system clipboard via a platform tool, falling back to OSC 52.
+fn copy_to_clipboard(text: &str) {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    for (cmd, args) in [
+        ("pbcopy", &[][..]),
+        ("wl-copy", &[][..]),
+        ("xclip", &["-selection", "clipboard"][..]),
+        ("clip", &[][..]),
+    ] {
+        if let Ok(mut child) = Command::new(cmd).args(args).stdin(Stdio::piped()).spawn() {
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(text.as_bytes());
+            }
+            if child.wait().is_ok_and(|s| s.success()) {
+                return;
+            }
+        }
+    }
+    const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut enc = String::new();
+    for chunk in text.as_bytes().chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |a, (i, &b)| a | (b as u32) << (16 - 8 * i));
+        for i in 0..4 {
+            enc.push(if i <= chunk.len() {
+                B64[(n >> (18 - 6 * i) & 63) as usize] as char
+            } else {
+                '='
+            });
+        }
+    }
+    let _ = write!(std::io::stdout(), "\x1b]52;c;{enc}\x07");
+    let _ = std::io::stdout().flush();
+}
+
 /// Polls both reports every `REFRESH` on a thread; stops once the game is final or the UI exits.
 fn spawn_fetcher(season: String, game: String) -> Receiver<Update> {
     let (tx, rx) = mpsc::channel();
@@ -220,6 +301,14 @@ fn run(terminal: &mut DefaultTerminal, rx: &Receiver<Update>, game: &str) -> std
             match k.code {
                 KeyCode::Char('q') | KeyCode::Esc => return Ok(()),
                 KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => return Ok(()),
+                KeyCode::Char('c') => {
+                    let team = if app.focus == 0 {
+                        &app.visitor
+                    } else {
+                        &app.home
+                    };
+                    copy_to_clipboard(&copy_text(team, app.sort[app.focus]));
+                }
                 KeyCode::Tab | KeyCode::BackTab => app.focus = 1 - app.focus,
                 KeyCode::Left => app.focus = 0,
                 KeyCode::Right => app.focus = 1,
@@ -274,7 +363,7 @@ fn draw(f: &mut Frame, app: &App, game: &str) {
     f.render_widget(team_table(&app.home, app.sort[1], app.focus == 1), right);
 
     f.render_widget(
-        Paragraph::new("Tab/←/→: switch table   1-7: sort by # / Player / TOI / EV / PP / SH / STTot (again to reverse)   q: quit")
+        Paragraph::new("Tab/←/→: switch table   1-7: sort by # / Player / TOI / EV / PP / SH / STTot (again to reverse)   c: copy   q: quit")
             .style(Style::new().fg(Color::DarkGray)),
         footer,
     );

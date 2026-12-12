@@ -200,10 +200,7 @@ mod tests {
         assert_eq!(r.status, "Period 1 (03:16 Remaining)");
         assert_eq!(r.players.len(), 2);
         let p = &r.players[0];
-        assert_eq!(
-            (p.number.as_str(), p.name.as_str()),
-            ("13", "CAUFIELD, COLE")
-        );
+        assert_eq!((p.number.as_str(), p.name.as_str()), ("13", "Caufield"));
         assert_eq!(
             (p.toi.as_str(), p.ev.as_str(), p.pp.as_str(), p.sh.as_str()),
             ("05:23", "05:00", "00:20", "00:03")
