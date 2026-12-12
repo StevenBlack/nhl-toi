@@ -146,7 +146,7 @@ pub fn parse(html: &str) -> TeamReport {
             let (number, name) = t.split_once(' ').unwrap_or(("", &t));
             players.push(Player {
                 number: number.to_string(),
-                name: name.trim().to_string(),
+                name: proper_case(name.split(',').next().unwrap_or(name).trim()),
                 toi: "00:00".into(),
                 ev: "00:00".into(),
                 pp: "00:00".into(),
@@ -164,6 +164,20 @@ pub fn parse(html: &str) -> TeamReport {
         status,
         players,
     }
+}
+
+fn proper_case(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut start = true;
+    for c in s.chars() {
+        if start {
+            out.extend(c.to_uppercase());
+        } else {
+            out.extend(c.to_lowercase());
+        }
+        start = matches!(c, ' ' | '-' | '\'');
+    }
+    out
 }
 
 #[cfg(test)]
