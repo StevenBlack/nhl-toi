@@ -65,7 +65,7 @@ impl Column {
             Column::Ev => "EV",
             Column::Pp => "PP",
             Column::Sh => "SH",
-            Column::Spt => "STT",
+            Column::Spt => "PP+SH",
         }
     }
 
