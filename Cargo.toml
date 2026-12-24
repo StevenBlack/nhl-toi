@@ -2,9 +2,16 @@
 name = "nhl-toi"
 version = "0.0.2"
 edition = "2024"
+rust-version = "1.101"
 
 [dependencies]
 const_format = "0.2.36"
 ratatui = "0.30.2"
 scraper = "0.27.0"
 ureq = "3.4.2"
+
+[profile.dev]
+trim-paths = "all"
+
+[profile.release]
+trim-paths = "object"
